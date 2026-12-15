@@ -74,9 +74,10 @@ request IDs no longer use time-seeded `Random` instances.
 - Replace `new IpAddress(string)` with `IpAddress.Parse` for IPv4 literals, or create an
   `IpAddress` and call `SetAsync` for host names. `IpAddress.Set(string)` remains a virtual
   override and can block on DNS, even when called through an `OctetString` reference.
-- SNMPv3 HMAC-SHA224 authentication now computes a standard HMAC (RFC 2104), so it can't
-  verify packets authenticated by earlier versions of this library. `AuthenticationSHA224.Name`
-  is now `HMAC-SHA224`.
+- SNMPv3 HMAC-SHA224 authentication now follows RFC 7860 (`usmHMAC128SHA224AuthProtocol`):
+  correct SHA-224 key localization and a 16-byte MAC. Earlier versions derived non-standard keys
+  and 21-byte MACs, so they could not interoperate with other SNMP implementations and can't
+  communicate with this version. `AuthenticationSHA224.Name` is now `HMAC-SHA224`.
 - `OctetString.ToString()` now shows valid non-ASCII UTF-8, such as `café`, as text instead of
   hexadecimal. Invalid UTF-8 and control characters other than line breaks and a trailing NUL
   still produce hexadecimal.

@@ -21,11 +21,11 @@ namespace SnmpSharpNet;
 using System;
 
 /// <summary>
-///     SHA-256 Authentication class.
+///     HMAC-SHA-224 authentication (usmHMAC128SHA224AuthProtocol, RFC 7860).
 /// </summary>
 public class AuthenticationSHA224 : IAuthenticationDigest
 {
-    private const int authenticationLength = 21;
+    private const int authenticationLength = 16;
     private const int digestLength = 28;
 
     public static AuthenticationSHA224 Instance { get; } = new();
