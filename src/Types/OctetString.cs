@@ -522,23 +522,10 @@ public class OctetString : AsnType, IComparable<byte[]>, IComparable<OctetString
 
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out OctetString result)
     {
-        var bytes = new byte[Encoding.UTF8.GetByteCount(s)];
-        Encoding.UTF8.GetBytes(s, bytes);
-        result = new OctetString(bytes, useReference: true);
+        result = Parse(s, provider);
         return true;
     }
 
-    private static void ValidateFormat(string? format)
-    {
-        if (format is not (null or "" or "G"))
-            throw new FormatException($"The format '{format}' is not supported.");
-    }
-
-    private static void ValidateFormat(ReadOnlySpan<char> format)
-    {
-        if (!format.IsEmpty && !format.SequenceEqual("G"))
-            throw new FormatException($"The format '{format.ToString()}' is not supported.");
-    }
 
     /// <summary>
     ///     Return string formatted hexadecimal representation of the objects value.

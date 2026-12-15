@@ -4,7 +4,7 @@ Simple Network Management Protocol (SNMP) .Net library written in C# (csharp). I
 Code was originally forked by https://github.com/rqx110 from https://sourceforge.net/projects/snmpsharpnet/, then forked from https://sourceforge.net/projects/snmpsharpnet/ to https://github.com/westermo/snmpsharp.
 
 ## Westermo
-A product at Westermo was dependent on the original package authored by Milan Sinadinovic. As the product evolved, and was ported to .NET 9, the package had to be recompiled to not lock onto the .NET Framework. The result is a library that targets .NET 9.0. 
+A product at Westermo was dependent on the original package authored by Milan Sinadinovic. As the product evolved, the package had to be recompiled to not lock onto the .NET Framework. The core library now targets .NET 11; the MIB parser (`Westermo.SnmpSharpNet.Mib`) and the MIB source generator target .NET Standard 2.0.
 
 Westermo does not actively develop this package, but does not oppose collaboration. Even though the package is fairly complete (SNMP v1 and v2 is not going to change!), PRs are welcome should they benefit any users of SnmpSharpNet.
 
@@ -12,19 +12,6 @@ The namespace has been prefixed with `Westermo`.
 
 # Document
 [see wiki](https://github.com/rqx110/SnmpSharpNet/wiki) 
-
-## Benchmarks
-
-Run from the repository root with the .NET 11 SDK:
-
-```powershell
-dotnet run -c Release --project .\benchmark\SnmpSharpNet.Benchmarks
-dotnet run -c Release --project .\benchmark\SnmpSharpNet.Mib.Benchmarks -- --filter '*'
-```
-
-The first command runs the authentication benchmarks under both .NET 11 JIT and Native AOT.
-The AOT job needs the [platform's Native AOT prerequisites](https://learn.microsoft.com/dotnet/core/deploying/native-aot/#prerequisites).
-Both projects accept BenchmarkDotNet arguments after `--`, such as `--list flat` or `--filter`.
 
 ## Async UDP requests (.NET 11)
 
@@ -73,18 +60,27 @@ send methods remain as obsolete blocking wrappers.
 SNMP privacy salts are now initialized with cryptographic randomness, and generated
 request IDs no longer use time-seeded `Random` instances.
 
-### Migrating legacy APIs
+### Upgrading to 11.0
 
 - Replace `Snmp` with `UdpTransport` for raw datagrams. Replace `CTarget`, `UTarget`, and
   `ITarget` with `UdpTarget` plus `AgentParameters` for SNMPv1/v2c or
   `SecureAgentParameters` for SNMPv3.
 - Replace obsolete synchronous `SimpleSnmp` operations with their async counterparts.
-  `SuppressExceptions` affects only the legacy synchronous operations.
+  `SuppressExceptions` affects only the legacy synchronous operations. They now wrap the async
+  operations, so an SNMPv3 Report reply still present after the time-window retry fails the request
+  instead of returning the report's bindings.
 - ASN.1 values no longer implement `ICloneable`. Call `Clone()` on the `AsnType` or
   concrete value directly; the return type is still `object`.
 - Replace `new IpAddress(string)` with `IpAddress.Parse` for IPv4 literals, or create an
   `IpAddress` and call `SetAsync` for host names. `IpAddress.Set(string)` remains a virtual
   override and can block on DNS, even when called through an `OctetString` reference.
+- SNMPv3 HMAC-SHA224 authentication now computes a standard HMAC (RFC 2104), so it can't
+  verify packets authenticated by earlier versions of this library. `AuthenticationSHA224.Name`
+  is now `HMAC-SHA224`.
+- `OctetString.ToString()` now shows valid non-ASCII UTF-8, such as `café`, as text instead of
+  hexadecimal. Invalid UTF-8 and control characters other than line breaks and a trailing NUL
+  still produce hexadecimal.
+- MIB parser changes are listed under [Parsing MIB source](#parsing-mib-source).
 
 ## Diagnostics
 
@@ -214,8 +210,6 @@ foreach (var node in root.Descendants())
 
 The tree can also be built directly from any resolved modules with `MibTree.Build(...)`. `MibParser.ParseModules(...)` resolves a set of ASTs. `BuildTree` also includes the [builtin modules](#builtin-modules) that are imported but not supplied; to do the same with `MibTree.Build`, pass `MibTree.GetBuiltinDependencies(asts)`.
 
-Inside `SnmpSharpNet.*` namespaces, `Snmp` binds to the `SnmpSharpNet.Snmp` class, so refer to the generated class as `global::Snmp.GeneratedMibModules`.
-
 Embedding the MIB sources increases the assembly size. To opt out, set:
 
 ```xml
@@ -324,3 +318,16 @@ bool valid = Name.IsValidSize(2);     // false: the validator honours every rang
 Table entries expose the same members prefixed with the column name, for example `LabelMinSize`, `LabelMaxSize` and `IsValidLabelSize(int)`.
 
 > **Breaking change:** leaves, table-entry fields and notification fields with enumerated or BITS syntax were previously typed as `Integer32` / `OctetString`. They now use the generated enums. To get the ASN.1 value, call the leaf's `ToAsn(...)` (or `new Integer32((int)value)` / `SnmpBits.FromMask((ulong)value)`).
+
+# Benchmarks
+
+Run from the repository root with the .NET 11 SDK:
+
+```powershell
+dotnet run -c Release --project .\benchmark\SnmpSharpNet.Benchmarks
+dotnet run -c Release --project .\benchmark\SnmpSharpNet.Mib.Benchmarks -- --filter '*'
+```
+
+The first command runs the authentication benchmarks under both .NET 11 JIT and Native AOT.
+The AOT job needs the [platform's Native AOT prerequisites](https://learn.microsoft.com/dotnet/core/deploying/native-aot/#prerequisites).
+Both projects accept BenchmarkDotNet arguments after `--`, such as `--list flat` or `--filter`.

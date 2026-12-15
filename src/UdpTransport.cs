@@ -106,7 +106,7 @@ public class UdpTransport : IDisposable
         RequestCoreAsync(peer, port, buffer, timeout, retries, _noSourceCheck, cancellationToken);
 
     /// <summary>Performs a request using a request-local reply-source policy.</summary>
-    protected async Task<byte[]> RequestCoreAsync(IPAddress peer, int port, ReadOnlyMemory<byte> buffer, int timeout,
+    private protected async Task<byte[]> RequestCoreAsync(IPAddress peer, int port, ReadOnlyMemory<byte> buffer, int timeout,
         int retries, bool disableSourceCheck, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(peer);

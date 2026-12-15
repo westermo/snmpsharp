@@ -167,17 +167,8 @@ public class UInteger32 : AsnType, IComparable<UInteger32>, IComparable<uint>,
     public static UInteger32 Parse(ReadOnlySpan<char> s, IFormatProvider? provider) =>
         new(uint.Parse(s, provider));
 
-    public static bool TryParse(string? s, IFormatProvider? provider, out UInteger32 result)
-    {
-        if (uint.TryParse(s, provider, out var value))
-        {
-            result = new UInteger32(value);
-            return true;
-        }
-
-        result = null!;
-        return false;
-    }
+    public static bool TryParse(string? s, IFormatProvider? provider, out UInteger32 result) =>
+        TryParse(s.AsSpan(), provider, out result);
 
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out UInteger32 result)
     {

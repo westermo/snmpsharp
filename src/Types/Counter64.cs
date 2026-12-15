@@ -231,17 +231,8 @@ public class Counter64 : AsnType, IComparable<ulong>, IComparable<Counter64>,
     public static Counter64 Parse(ReadOnlySpan<char> s, IFormatProvider? provider) =>
         new(ulong.Parse(s, provider));
 
-    public static bool TryParse(string? s, IFormatProvider? provider, out Counter64 result)
-    {
-        if (ulong.TryParse(s, provider, out var value))
-        {
-            result = new Counter64(value);
-            return true;
-        }
-
-        result = null!;
-        return false;
-    }
+    public static bool TryParse(string? s, IFormatProvider? provider, out Counter64 result) =>
+        TryParse(s.AsSpan(), provider, out result);
 
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out Counter64 result)
     {

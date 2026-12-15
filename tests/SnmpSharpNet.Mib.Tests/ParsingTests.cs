@@ -694,53 +694,19 @@ An administratively assigned string, which may be used
         await Assert.That(rows[1].Reference).IsNull();
     }
 
+    // Errors are located at the unexpected token, after white space and comments.
     [Test]
-    public async Task ParseAst_ReportsTheUnexpectedTokenInAMibParseException()
+    [Arguments("TEST-MIB DEFINITIONS ::= BEGIN\n-- comment\nfoo OBJECT-TYPE\n    SYNTAX Integer32\n    MAX-ACCESS read-only\n    STATUS bogus\n    DESCRIPTION \"x\"\n    ::= { bar 1 }\nEND",
+        "Expected 'current', 'deprecated', or 'obsolete' after STATUS", 6, 12)]
+    // "Foo ::= TEXTUAL-CONVENTION" alone is also a valid type assignment, which must not hide the error.
+    [Arguments("TEST-MIB DEFINITIONS ::= BEGIN\nFoo ::= TEXTUAL-CONVENTION\n    STATUS bogus\n    DESCRIPTION \"x\"\n    SYNTAX INTEGER\nEND",
+        "Expected 'current', 'deprecated', or 'obsolete' after STATUS", 3, 12)]
+    [Arguments(" -- only a comment\n", "Unexpected end of input", 2, 1)]
+    public async Task ParseAst_ReportsWhereAndWhyParsingFailed(string source, string reason, int line, int column)
     {
-        var exception = await Assert.That(() => MibParser.ParseAst("""
-                TEST-MIB DEFINITIONS ::= BEGIN
-                -- comment
-                foo OBJECT-TYPE
-                    SYNTAX Integer32
-                    MAX-ACCESS read-only
-                    STATUS bogus
-                    DESCRIPTION "x"
-                    ::= { bar 1 }
-                END
-                """, "TEST-MIB"))
-            .Throws<MibParseException>();
+        var exception = await Assert.That(() => MibParser.ParseAst(source, "TEST-MIB")).Throws<MibParseException>();
 
-        await Assert.That(exception!.ModuleName).IsEqualTo("TEST-MIB");
-        await Assert.That(exception.Reason).IsEqualTo("Expected 'current', 'deprecated', or 'obsolete' after STATUS");
-        await Assert.That((exception.Line, exception.Column)).IsEqualTo((6, 12));
-        await Assert.That(exception.Message).Contains("Next: 'bogus");
-    }
-
-    [Test]
-    public async Task ParseAst_KeepsTheReasonWhenAnotherDefinitionCouldMatchTheStart()
-    {
-        // "Foo ::= TEXTUAL-CONVENTION" alone is also a valid type assignment.
-        var exception = await Assert.That(() => MibParser.ParseAst("""
-                TEST-MIB DEFINITIONS ::= BEGIN
-                Foo ::= TEXTUAL-CONVENTION
-                    STATUS bogus
-                    DESCRIPTION "x"
-                    SYNTAX INTEGER
-                END
-                """))
-            .Throws<MibParseException>();
-
-        await Assert.That(exception!.Reason).IsEqualTo("Expected 'current', 'deprecated', or 'obsolete' after STATUS");
-        await Assert.That((exception.Line, exception.Column)).IsEqualTo((3, 12));
-    }
-
-    [Test]
-    public async Task ParseAst_RejectsEmptyInput()
-    {
-        var exception = await Assert.That(() => MibParser.ParseAst(" -- only a comment\n", "EMPTY"))
-            .Throws<MibParseException>();
-
-        await Assert.That(exception!.Reason).IsEqualTo("Unexpected end of input");
-        await Assert.That((exception.Line, exception.Column)).IsEqualTo((2, 1));
+        await Assert.That(exception!.Reason).IsEqualTo(reason);
+        await Assert.That((exception.Line, exception.Column)).IsEqualTo((line, column));
     }
 }

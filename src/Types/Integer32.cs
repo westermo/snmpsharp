@@ -193,17 +193,8 @@ public class Integer32 : AsnType, IComparable<Integer32>, IComparable<int>,
     public static Integer32 Parse(ReadOnlySpan<char> s, IFormatProvider? provider) =>
         new(int.Parse(s, provider));
 
-    public static bool TryParse(string? s, IFormatProvider? provider, out Integer32 result)
-    {
-        if (int.TryParse(s, provider, out var value))
-        {
-            result = new Integer32(value);
-            return true;
-        }
-
-        result = null!;
-        return false;
-    }
+    public static bool TryParse(string? s, IFormatProvider? provider, out Integer32 result) =>
+        TryParse(s.AsSpan(), provider, out result);
 
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out Integer32 result)
     {
@@ -253,7 +244,7 @@ public class Integer32 : AsnType, IComparable<Integer32>, IComparable<int>,
     /// </summary>
     public void SetRandom()
     {
-        _value = RandomNumberGenerator.GetInt32(int.MaxValue);
+        _value = RandomNumberGenerator.GetInt32(1, int.MaxValue);
     }
 
     /// <summary>

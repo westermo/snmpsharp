@@ -99,8 +99,8 @@ public class TrapAgent : IDisposable, IAsyncDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!_supportsIpv6 && peer.AddressFamily == AddressFamily.InterNetworkV6)
             throw new SocketException((int)SocketError.AddressFamilyNotSupported);
-        var address = peer.AddressFamily == AddressFamily.InterNetwork ? peer.MapToIPv6() : peer;
-        var endpoint = new IPEndPoint(address, port);
+        // A dual-mode socket accepts IPv4 endpoints; the IPv4 fallback socket can't send to mapped addresses.
+        var endpoint = new IPEndPoint(peer, port);
         var sent = await _sock.SendToAsync(buffer.AsMemory(), SocketFlags.None, endpoint, cancellationToken)
             .ConfigureAwait(false);
         if (sent != buffer.Length)
@@ -123,8 +123,8 @@ public class TrapAgent : IDisposable, IAsyncDisposable
     public Task SendV1TrapAsync(SnmpV1TrapPacket packet, IpAddress peer, int port,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(packet);
-        return SendAsync(packet.Encode(), (IPAddress)peer, port, cancellationToken);
+        ArgumentNullException.ThrowIfNull(peer);
+        return SendV1TrapAsync(packet, (IPAddress)peer, port, cancellationToken);
     }
 
     /// <summary>Sends an SNMP version 1 trap asynchronously to an IPv4 or IPv6 manager.</summary>
@@ -193,10 +193,8 @@ public class TrapAgent : IDisposable, IAsyncDisposable
     public Task SendV2TrapAsync(SnmpV2Packet packet, IpAddress peer, int port,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(packet);
-        if (packet.Pdu.Type != PduType.V2Trap)
-            throw new SnmpInvalidPduTypeException("Invalid Pdu type.");
-        return SendAsync(packet.Encode(), (IPAddress)peer, port, cancellationToken);
+        ArgumentNullException.ThrowIfNull(peer);
+        return SendV2TrapAsync(packet, (IPAddress)peer, port, cancellationToken);
     }
 
     /// <summary>Sends an SNMP version 2 trap asynchronously to an IPv4 or IPv6 manager.</summary>
@@ -263,10 +261,8 @@ public class TrapAgent : IDisposable, IAsyncDisposable
     public Task SendV3TrapAsync(SnmpV3Packet packet, IpAddress peer, int port,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(packet);
-        if (packet.Pdu.Type != PduType.V2Trap)
-            throw new SnmpInvalidPduTypeException("Invalid Pdu type.");
-        return SendAsync(packet.Encode(), (IPAddress)peer, port, cancellationToken);
+        ArgumentNullException.ThrowIfNull(peer);
+        return SendV3TrapAsync(packet, (IPAddress)peer, port, cancellationToken);
     }
 
     /// <summary>Sends an SNMP version 3 trap asynchronously to an IPv4 or IPv6 manager.</summary>
@@ -445,11 +441,11 @@ public class TrapAgent : IDisposable, IAsyncDisposable
     }
 
     /// <summary>Sends an SNMP trap asynchronously.</summary>
-    public static async Task SendTrapAsync(SnmpPacket packet, IpAddress peer, int port,
+    public static Task SendTrapAsync(SnmpPacket packet, IpAddress peer, int port,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(peer);
-        await SendTrapAsync(packet, (IPAddress)peer, port, cancellationToken).ConfigureAwait(false);
+        return SendTrapAsync(packet, (IPAddress)peer, port, cancellationToken);
     }
 
     /// <summary>Sends an SNMP trap asynchronously to an IPv4 or IPv6 manager.</summary>

@@ -384,7 +384,6 @@ public sealed class Oid : AsnType, IComparable, IEnumerable<uint>,
             return true;
         }
 
-        Span<char> digits = stackalloc char[10];
         for (var i = 0; i < _data.Length; i++)
         {
             if (i > 0)
@@ -397,14 +396,12 @@ public sealed class Oid : AsnType, IComparable, IEnumerable<uint>,
                 destination[charsWritten++] = '.';
             }
 
-            if (!_data[i].TryFormat(digits, out var digitCount, default, provider)
-                || digitCount > destination.Length - charsWritten)
+            if (!_data[i].TryFormat(destination[charsWritten..], out var digitCount, default, provider))
             {
                 charsWritten = 0;
                 return false;
             }
 
-            digits[..digitCount].CopyTo(destination[charsWritten..]);
             charsWritten += digitCount;
         }
 
@@ -426,7 +423,6 @@ public sealed class Oid : AsnType, IComparable, IEnumerable<uint>,
             return true;
         }
 
-        Span<byte> digits = stackalloc byte[10];
         for (var i = 0; i < _data.Length; i++)
         {
             if (i > 0)
@@ -439,14 +435,12 @@ public sealed class Oid : AsnType, IComparable, IEnumerable<uint>,
                 utf8Destination[bytesWritten++] = (byte)'.';
             }
 
-            if (!_data[i].TryFormat(digits, out var digitCount, default, provider)
-                || digitCount > utf8Destination.Length - bytesWritten)
+            if (!_data[i].TryFormat(utf8Destination[bytesWritten..], out var digitCount, default, provider))
             {
                 bytesWritten = 0;
                 return false;
             }
 
-            digits[..digitCount].CopyTo(utf8Destination[bytesWritten..]);
             bytesWritten += digitCount;
         }
 
@@ -480,29 +474,13 @@ public sealed class Oid : AsnType, IComparable, IEnumerable<uint>,
             result = new Oid(Parse(s));
             return true;
         }
-        catch (FormatException)
-        {
-            result = null!;
-            return false;
-        }
-        catch (OverflowException)
+        catch (Exception e) when (e is FormatException or OverflowException)
         {
             result = null!;
             return false;
         }
     }
 
-    private static void ValidateFormat(string? format)
-    {
-        if (format is not (null or "" or "G"))
-            throw new FormatException($"The format '{format}' is not supported.");
-    }
-
-    private static void ValidateFormat(ReadOnlySpan<char> format)
-    {
-        if (!format.IsEmpty && !format.SequenceEqual("G"))
-            throw new FormatException($"The format '{format.ToString()}' is not supported.");
-    }
 
     /// <summary>
     ///     Hash value for OID value
@@ -520,7 +498,6 @@ public sealed class Oid : AsnType, IComparable, IEnumerable<uint>,
     /// <summary>Parses a dotted decimal object identifier without allocating per-arc strings.</summary>
     /// <param name="oidStr">string formatted oid</param>
     /// <returns>Integer array representing the oid.</returns>
-    private static uint[] Parse(string oidStr) => Parse(oidStr.AsSpan());
 
     private static uint[] Parse(ReadOnlySpan<char> oidStr)
     {

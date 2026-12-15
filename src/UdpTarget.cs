@@ -102,7 +102,7 @@ public class UdpTarget : UdpTransport
     {
         ArgumentNullException.ThrowIfNull(pdu);
         ArgumentNullException.ThrowIfNull(agentParameters);
-        var tags = SnmpDiagnostics.RequestTags(agentParameters.Version, pdu.Type, "success");
+        var outcome = "success";
         using var activity = SnmpDiagnostics.ActivitySource.StartActivity("snmp.request", ActivityKind.Client);
         activity?.SetTag("snmp.version", agentParameters.Version.ToString());
         activity?.SetTag("snmp.operation", pdu.Type.ToString());
@@ -115,40 +115,37 @@ public class UdpTarget : UdpTransport
         }
         catch (OperationCanceledException)
         {
-            tags = SnmpDiagnostics.RequestTags(agentParameters.Version, pdu.Type, "canceled");
+            outcome = "canceled";
             activity?.SetStatus(ActivityStatusCode.Error, "request canceled");
             throw;
         }
         catch (SnmpAuthenticationException)
         {
-            tags = SnmpDiagnostics.RequestTags(agentParameters.Version, pdu.Type, "authentication_failure");
-            SnmpDiagnostics.AuthenticationFailures.Add(1,
-                SnmpDiagnostics.RequestTags(agentParameters.Version, pdu.Type, "authentication_failure"));
+            outcome = "authentication_failure";
             activity?.SetStatus(ActivityStatusCode.Error, nameof(SnmpAuthenticationException));
             throw;
         }
         catch (Exception ex)
         {
-            tags = SnmpDiagnostics.RequestTags(agentParameters.Version, pdu.Type,
-                ex is SnmpException snmpException && snmpException.ErrorCode == SnmpException.RequestTimedOut
-                    ? "timeout"
-                    : "failure");
+            outcome = ex is SnmpException snmpException && snmpException.ErrorCode == SnmpException.RequestTimedOut
+                ? "timeout"
+                : "failure";
             activity?.SetStatus(ActivityStatusCode.Error, ex.GetType().Name);
             throw;
         }
         finally
         {
+            var tags = SnmpDiagnostics.RequestTags(agentParameters.Version, pdu.Type, outcome);
+            if (outcome == "authentication_failure")
+                SnmpDiagnostics.AuthenticationFailures.Add(1, tags);
             SnmpDiagnostics.Requests.Add(1, tags);
-            SnmpDiagnostics.RequestDuration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds,
-                tags);
+            SnmpDiagnostics.RequestDuration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds, tags);
         }
     }
 
     private async Task<SnmpPacket> RequestCoreAsync(Pdu pdu, IAgentParameters agentParameters,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(pdu);
-        ArgumentNullException.ThrowIfNull(agentParameters);
         cancellationToken.ThrowIfCancellationRequested();
         byte[] outPacket;
         var disableSourceCheck = false;
@@ -225,14 +222,10 @@ public class UdpTarget : UdpTransport
                 else
                     packet.Decode(inBuffer);
 
-                if (packet.Pdu.Type == PduType.Report && packet.Pdu.VbCount > 0 &&
-                    packet.Pdu.VbList[0].Oid?.Equals(SnmpConstants.usmStatsUnknownEngineIDs) == true)
-                {
-                    secparams.UpdateDiscoveryValues(packet);
-                    return packet;
-                }
-
-                if (!secparams.ValidateIncomingPacket(packet))
+                // An unknown-engine report answers discovery and can't pass validation yet.
+                var isUnknownEngineReport = packet.Pdu.Type == PduType.Report && packet.Pdu.VbCount > 0 &&
+                                            packet.Pdu.VbList[0].Oid?.Equals(SnmpConstants.usmStatsUnknownEngineIDs) == true;
+                if (!isUnknownEngineReport && !secparams.ValidateIncomingPacket(packet))
                     throw new SnmpAuthenticationException("Incoming SNMPv3 packet validation failed.");
                 secparams.UpdateDiscoveryValues(packet);
                 return packet;

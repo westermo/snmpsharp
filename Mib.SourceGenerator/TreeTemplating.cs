@@ -77,7 +77,6 @@ internal static class TreeTemplating
         MibTreeNode root,
         IEnumerable<MibModule> modules)
     {
-        var emitted = new HashSet<string>(StringComparer.Ordinal);
         var typeNames = new HashSet<string>(StringComparer.Ordinal);
         var textualConventions = modules
             .SelectMany(module => module.TextualConventions.Values)
@@ -90,21 +89,14 @@ internal static class TreeTemplating
         foreach (var type in textualConventions)
         {
             var tc = type.TextualConvention!;
-            var typeName = $"{ValueTypes.TextualConventionNamespace(tc)}.{tcNames.TypeName(tc)}";
-            if (emitted.Add(typeName)) typeNames.Add(typeName);
+            typeNames.Add($"{ValueTypes.TextualConventionNamespace(tc)}.{tcNames.TypeName(tc)}");
         }
 
         foreach (var node in Descendants(root).Where(node => !node.HasValueAncestor()))
         {
-            if (node.IsNamespace())
-            {
-                var typeName = $"{OidTreeNaming.NamespaceFor(node)}.Id";
-                if (emitted.Add(typeName)) typeNames.Add(typeName);
-                continue;
-            }
-
-            var valueTypeName = $"{OidTreeNaming.NamespaceFor(node.Parent!)}.{OidTreeNaming.TypeName(node)}";
-            if (emitted.Add(valueTypeName)) typeNames.Add(valueTypeName);
+            typeNames.Add(node.IsNamespace()
+                ? $"{OidTreeNaming.NamespaceFor(node)}.Id"
+                : $"{OidTreeNaming.NamespaceFor(node.Parent!)}.{OidTreeNaming.TypeName(node)}");
         }
 
         foreach (var node in Descendants(root))

@@ -277,11 +277,7 @@ public sealed class IpAddress : OctetString, IComparable, ISpanParsable<IpAddres
         {
             addresses = await Dns.GetHostAddressesAsync(value, cancellationToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             throw new ArgumentException("Unable to parse or resolve supplied value to an IP address.",
                 nameof(value), ex);
@@ -370,12 +366,6 @@ public sealed class IpAddress : OctetString, IComparable, ISpanParsable<IpAddres
         return buf.ToString();
     }
 
-    public override string ToString(string? format, IFormatProvider? formatProvider)
-    {
-        ValidateFormat(format);
-        return ToString();
-    }
-
     public override bool TryFormat(
         Span<char> destination,
         out int charsWritten,
@@ -457,16 +447,8 @@ public sealed class IpAddress : OctetString, IComparable, ISpanParsable<IpAddres
         return result;
     }
 
-    public static bool TryParse(string? s, IFormatProvider? provider, out IpAddress result)
-    {
-        if (s is null)
-        {
-            result = null!;
-            return false;
-        }
-
-        return TryParse(s.AsSpan(), provider, out result);
-    }
+    public static bool TryParse(string? s, IFormatProvider? provider, out IpAddress result) =>
+        TryParse(s.AsSpan(), provider, out result);
 
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out IpAddress result)
     {
@@ -480,17 +462,6 @@ public sealed class IpAddress : OctetString, IComparable, ISpanParsable<IpAddres
         return false;
     }
 
-    private static void ValidateFormat(string? format)
-    {
-        if (format is not (null or "" or "G"))
-            throw new FormatException($"The format '{format}' is not supported.");
-    }
-
-    private static void ValidateFormat(ReadOnlySpan<char> format)
-    {
-        if (!format.IsEmpty && !format.SequenceEqual("G"))
-            throw new FormatException($"The format '{format.ToString()}' is not supported.");
-    }
 
     /// <summary>
     ///     Compare 2 IpAddress objects.

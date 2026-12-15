@@ -97,6 +97,7 @@ public class UdpTargetAsyncTests
         await Assert.That(async () => await target.RequestAsync(GetPdu(), V2Parameters()).WaitAsync(TestTimeout))
             .Throws<SnmpAuthenticationException>();
 
+        await Assert.That(target.IsBusy).IsFalse();
         await Assert.That(measurements.Single(item => item.Name == "snmpsharp.authentication.failures").Value)
             .IsEqualTo(1L);
         var request = measurements.Single(item => item.Name == "snmpsharp.requests");
@@ -119,9 +120,9 @@ public class UdpTargetAsyncTests
     [Test]
     [Arguments(0)]
     [Arguments(2)]
-    public async Task RequestAsync_TimesOutAfterExactlyTheConfiguredAttempts(int retries)
+    public async Task RequestAsync_TimesOutAfterExactlyTheConfiguredAttemptsAndStaysUsable(int retries)
     {
-        await using var agent = new FakeAgent(ignoreFirst: int.MaxValue);
+        await using var agent = new FakeAgent(ignoreFirst: retries + 1);
         using var target = new UdpTarget(IPAddress.Loopback, agent.Port, 100, retries);
 
         var request = target.RequestAsync(GetPdu(), V2Parameters());
@@ -131,20 +132,10 @@ public class UdpTargetAsyncTests
         await Assert.That(exception.ErrorCode).IsEqualTo(SnmpException.RequestTimedOut);
         await Assert.That(agent.RequestCount).IsEqualTo(retries + 1);
         await Assert.That(target.IsBusy).IsFalse();
-    }
 
-    [Test]
-    public async Task RequestAsync_TargetIsReusableAfterTimeout()
-    {
-        await using var agent = new FakeAgent(ignoreFirst: 1);
-        using var target = new UdpTarget(IPAddress.Loopback, agent.Port, 200, 0);
-
-        await Assert.That(async () => await target.RequestAsync(GetPdu(), V2Parameters()).WaitAsync(TestTimeout))
-            .Throws<SnmpException>();
         var packet = await target.RequestAsync(GetPdu(), V2Parameters()).WaitAsync(TestTimeout);
-
         await Assert.That(packet.Pdu.Type).IsEqualTo(PduType.Response);
-        await Assert.That(agent.RequestCount).IsEqualTo(2);
+        await Assert.That(agent.RequestCount).IsEqualTo(retries + 2);
     }
 
     [Test]
@@ -248,28 +239,15 @@ public class UdpTargetAsyncTests
     }
 
     [Test]
-    [Arguments(true)]
-    [Arguments(false)]
-    public async Task RequestAsync_RejectsInvalidCommunityOrRequestId(bool wrongCommunity)
+    public async Task RequestAsync_RejectsMismatchedRequestId()
     {
-        await using var agent = new FakeAgent(mutateReply: packet =>
-        {
-            if (wrongCommunity)
-                ((SnmpV2Packet)packet).Community.Set("wrong");
-            else
-                packet.Pdu.RequestId++;
-        });
+        await using var agent = new FakeAgent(mutateReply: packet => packet.Pdu.RequestId++);
         using var target = new UdpTarget(IPAddress.Loopback, agent.Port, 1000, 0);
         var request = target.RequestAsync(GetPdu(), V2Parameters());
 
-        if (wrongCommunity)
-            await Assert.That(async () => await request.WaitAsync(TestTimeout)).Throws<SnmpAuthenticationException>();
-        else
-        {
-            await Assert.That(async () => await request.WaitAsync(TestTimeout)).Throws<SnmpException>();
-            var exception = (SnmpException)request.Exception!.InnerException!;
-            await Assert.That(exception.ErrorCode).IsEqualTo(SnmpException.InvalidRequestId);
-        }
+        await Assert.That(async () => await request.WaitAsync(TestTimeout)).Throws<SnmpException>();
+        var exception = (SnmpException)request.Exception!.InnerException!;
+        await Assert.That(exception.ErrorCode).IsEqualTo(SnmpException.InvalidRequestId);
         await Assert.That(target.IsBusy).IsFalse();
     }
 
@@ -612,6 +590,20 @@ public class UdpTargetAsyncTests
         await Assert.That(snmp.Get(SnmpVersion.Ver2, GetPdu())).IsNull();
         snmp.SuppressExceptions = false;
         await Assert.That(() => snmp.Get(SnmpVersion.Ver2, GetPdu())).Throws<ArgumentOutOfRangeException>();
+#pragma warning restore CS0618
+    }
+
+    [Test]
+    public async Task SimpleSnmpLegacy_HonorsExceptionSuppressionForMalformedOids()
+    {
+        var snmp = new SimpleSnmp("127.0.0.1", 161, "public", 1000, 0);
+
+#pragma warning disable CS0618 // Exercise the legacy exception-suppression contract.
+        await Assert.That(snmp.Get(SnmpVersion.Ver2, ["1.3.x"])).IsNull();
+        await Assert.That(snmp.Walk(SnmpVersion.Ver2, "1.3.x")).IsNull();
+        snmp.SuppressExceptions = false;
+        await Assert.That(() => snmp.Get(SnmpVersion.Ver2, ["1.3.x"])).Throws<FormatException>();
+        await Assert.That(() => snmp.Walk(SnmpVersion.Ver2, "1.3.x")).Throws<SnmpException>();
 #pragma warning restore CS0618
     }
 

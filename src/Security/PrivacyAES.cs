@@ -72,20 +72,15 @@ public class PrivacyAES : IPrivacyProtocol
         if (key.IsEmpty || key.Length < _keyBytes)
             throw new ArgumentOutOfRangeException(nameof(key), "Invalid key length");
 
-        var iv = new byte[16];
-        var salt = NextSalt();
         privacyParameters = new byte[PrivacyParametersLength];
-        BinaryPrimitives.WriteInt32BigEndian(iv, engineBoots);
-        BinaryPrimitives.WriteInt32BigEndian(iv.AsSpan(4), engineTime);
-        BinaryPrimitives.WriteInt64BigEndian(privacyParameters, salt);
-        privacyParameters.CopyTo(iv, 8);
+        BinaryPrimitives.WriteInt64BigEndian(privacyParameters, NextSalt());
+        var iv = CreateIV(engineBoots, engineTime, privacyParameters);
 
         var paddedLength = checked((length + 15) / 16 * 16);
         var paddedData = new byte[paddedLength];
         unencryptedData.Slice(offset, length).CopyTo(paddedData);
         using var aes = Aes.Create();
         aes.Key = key[..MinimumKeyLength].ToArray();
-        aes.FeedbackSize = 128;
         var encrypted = aes.EncryptCfb(paddedData, iv, PaddingMode.None, 128);
         return encrypted.AsSpan(0, length).ToArray();
     }
@@ -109,22 +104,24 @@ public class PrivacyAES : IPrivacyProtocol
         if (key.Length < _keyBytes)
             throw new ArgumentOutOfRangeException(nameof(key), "Invalid key length");
 
-        var iv = new byte[16];
-
-        BinaryPrimitives.WriteInt32BigEndian(iv, engineBoots);
-        BinaryPrimitives.WriteInt32BigEndian(iv.AsSpan(4), engineTime);
-
-        // Copy salt value to the iv array
-        privacyParameters[..8].CopyTo(iv.AsSpan(8, 8));
+        var iv = CreateIV(engineBoots, engineTime, privacyParameters);
 
         var paddedLength = checked((length + 15) / 16 * 16);
         var paddedData = new byte[paddedLength];
         cryptedData.Slice(offset, length).CopyTo(paddedData);
         using var aes = Aes.Create();
         aes.Key = key[..MinimumKeyLength].ToArray();
-        aes.FeedbackSize = 128;
         var decrypted = aes.DecryptCfb(paddedData, iv, PaddingMode.None, 128);
         return decrypted.AsSpan(0, length).ToArray();
+    }
+
+    private static byte[] CreateIV(int engineBoots, int engineTime, ReadOnlySpan<byte> salt)
+    {
+        var iv = new byte[16];
+        BinaryPrimitives.WriteInt32BigEndian(iv, engineBoots);
+        BinaryPrimitives.WriteInt32BigEndian(iv.AsSpan(4), engineTime);
+        salt[..8].CopyTo(iv.AsSpan(8));
+        return iv;
     }
 
     /// <summary>

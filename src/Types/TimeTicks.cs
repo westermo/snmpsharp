@@ -268,17 +268,8 @@ public class TimeTicks : UInteger32, ISpanParsable<TimeTicks>
         return new TimeTicks(value);
     }
 
-    public static bool TryParse(string? s, IFormatProvider? provider, out TimeTicks result)
-    {
-        if (s is not null && TryParseValue(s.AsSpan(), provider, out var value))
-        {
-            result = new TimeTicks(value);
-            return true;
-        }
-
-        result = null!;
-        return false;
-    }
+    public static bool TryParse(string? s, IFormatProvider? provider, out TimeTicks result) =>
+        TryParse(s.AsSpan(), provider, out result);
 
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out TimeTicks result)
     {
@@ -375,17 +366,6 @@ public class TimeTicks : UInteger32, ISpanParsable<TimeTicks>
         return true;
     }
 
-    private static void ValidateFormat(string? format)
-    {
-        if (format is not (null or "" or "G"))
-            throw new FormatException($"The format '{format}' is not supported.");
-    }
-
-    private static void ValidateFormat(ReadOnlySpan<char> format)
-    {
-        if (!format.IsEmpty && !format.SequenceEqual("G"))
-            throw new FormatException($"The format '{format.ToString()}' is not supported.");
-    }
 
     /// <summary>
     ///     Return hash code for the class.

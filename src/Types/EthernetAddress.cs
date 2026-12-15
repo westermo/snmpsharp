@@ -156,12 +156,6 @@ public class EthernetAddress : OctetString, ISpanParsable<EthernetAddress>
             _data[2], _data[3], _data[4], _data[5]);
     }
 
-    public override string ToString(string? format, IFormatProvider? formatProvider)
-    {
-        ValidateFormat(format);
-        return ToString();
-    }
-
     public override bool TryFormat(
         Span<char> destination,
         out int charsWritten,
@@ -227,16 +221,8 @@ public class EthernetAddress : OctetString, ISpanParsable<EthernetAddress>
         return result;
     }
 
-    public static bool TryParse(string? s, IFormatProvider? provider, out EthernetAddress result)
-    {
-        if (s is null)
-        {
-            result = null!;
-            return false;
-        }
-
-        return TryParse(s.AsSpan(), provider, out result);
-    }
+    public static bool TryParse(string? s, IFormatProvider? provider, out EthernetAddress result) =>
+        TryParse(s.AsSpan(), provider, out result);
 
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out EthernetAddress result)
     {
@@ -285,15 +271,4 @@ public class EthernetAddress : OctetString, ISpanParsable<EthernetAddress>
             _ => -1
         };
 
-    private static void ValidateFormat(string? format)
-    {
-        if (format is not (null or "" or "G"))
-            throw new FormatException($"The format '{format}' is not supported.");
-    }
-
-    private static void ValidateFormat(ReadOnlySpan<char> format)
-    {
-        if (!format.IsEmpty && !format.SequenceEqual("G"))
-            throw new FormatException($"The format '{format.ToString()}' is not supported.");
-    }
 }

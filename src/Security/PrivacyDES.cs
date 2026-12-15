@@ -129,15 +129,9 @@ public class PrivacyDES : IPrivacyProtocol
         if (offset < 0 || length < 0 || offset > encryptedData.Length - length)
             throw new ArgumentOutOfRangeException(nameof(offset), "Offset and length exceed the encrypted data.");
 
-        var iv = new byte[8];
-        for (var i = 0; i < 8; ++i) iv[i] = (byte)(key[8 + i] ^ privacyParameters[i]);
         using var des = DES.Create();
-
-        // .NET implementation only takes an 8 byte key
-        var outKey = new byte[8];
-        key[..8].CopyTo(outKey);
-        des.Key = outKey;
-        return des.DecryptCbc(encryptedData.Slice(offset, length), iv, PaddingMode.None);
+        des.Key = GetKey(key);
+        return des.DecryptCbc(encryptedData.Slice(offset, length), GetIV(key, privacyParameters), PaddingMode.None);
     }
 
     /// <summary>

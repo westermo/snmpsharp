@@ -187,4 +187,11 @@ public abstract class AsnType
         offset += header.ByteLength;
         return header.AsnType;
     }
+
+    // Value types that implement IFormattable support only the general format.
+    private protected static void ValidateFormat(ReadOnlySpan<char> format)
+    {
+        if (!format.IsEmpty && !format.SequenceEqual("G"))
+            throw new FormatException($"The format '{format.ToString()}' is not supported.");
+    }
 }
