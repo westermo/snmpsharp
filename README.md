@@ -39,7 +39,7 @@ OctetString s = "public";          string text = s;     // non-printable data yi
 OctetString b = new byte[] { 1 };  byte[] bytes = b;
 Oid oid = "1.3.6.1.2.1.1";         string dotted = oid;
 Oid fromIds = new uint[] { 1, 3 }; uint[] ids = oid;    // returns a copy
-IPAddress addr = new IpAddress("10.0.0.1");
+IPAddress addr = IpAddress.Parse("10.0.0.1", provider: null);
 var ip = (IpAddress)IPAddress.Loopback;                 // throws OverflowException for IPv6
 var ticks = (TimeTicks)TimeSpan.FromSeconds(5);         // throws OverflowException if out of range
 ```
@@ -47,6 +47,19 @@ var ticks = (TimeTicks)TimeSpan.FromSeconds(5);         // throws OverflowExcept
 `Integer32`, `UInteger32` and `Counter64` can also be compared with (`==`, `!=`, and `<`/`>` for unsigned types) and added to/subtracted from their primitive counterparts directly, e.g. `if (counter > 100u)`.
 
 Converting a `string` to `Oid` throws `FormatException`/`OverflowException` for malformed input. Comparing an `OctetString` or `Oid` directly with a string literal still requires an explicit conversion, e.g. `oid == (Oid)"1.3.6"`.
+
+Breaking changes to the value types in 11.0:
+
+- ASN.1 values no longer implement `ICloneable`. Call `Clone()` on the `AsnType` or
+  concrete value directly; the return type is still `object`.
+- Replace `new IpAddress(string)` with `IpAddress.Parse` for IPv4 literals, or create an
+  `IpAddress` and call `SetAsync` for host names. `IpAddress.Set(string)` remains a virtual
+  override and can block on DNS, even when called through an `OctetString` reference.
+- `Counter64` values with the high bit set now encode with the leading `0x00` that BER requires,
+  so strict decoders no longer read them as negative.
+- `OctetString.ToString()` now shows valid non-ASCII UTF-8, such as `café`, as text instead of
+  hexadecimal. Invalid UTF-8 and control characters other than line breaks and a trailing NUL
+  still produce hexadecimal.
 
 # MIB Source Generator
 
