@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Text;
-using Parlot;
 using SnmpSharpNet.Mib.Ast;
 
 namespace SnmpSharpNet.Mib;
@@ -147,7 +146,7 @@ public class MibModule : IMibThatExports, IEquatable<MibModule>
                 throw new Exception($"ConceptualTable({oid}): No item at .1");
             }
 
-            IReadOnlyList<(TextSpan Name, bool IsImplied)>? rowIndex;
+            IReadOnlyList<(MibText Name, bool IsImplied)>? rowIndex;
             MibTableIndex[]? augmentsIndex = null;
             MibObjectMetadata entryMetadata;
             switch (rowAssigner)
@@ -375,7 +374,7 @@ public class MibModule : IMibThatExports, IEquatable<MibModule>
             ToOptionalString(metadata.Description),
             ToOptionalString(metadata.Reference));
 
-        static string? ToOptionalString(TextSpan? text)
+        static string? ToOptionalString(MibText? text)
         {
             var value = text?.ToString();
             return string.IsNullOrEmpty(value) ? null : value;

@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Parlot;
-using Parlot.Fluent;
 using SnmpSharpNet.Mib.Ast;
 
 namespace SnmpSharpNet.Mib;
@@ -16,38 +14,85 @@ public class MibConstructionException(string moduleName, Exception innerExceptio
 
 public static class MibParser
 {
-    private static readonly Parser<ModuleDefinition> CompiledModule = ModuleDefinition.Module.Compile();
-
+    /// <summary>Parses MIB source text into an AST.</summary>
+    /// <exception cref="MibParseException">The text is not a valid MIB module.</exception>
     public static ModuleDefinition ParseAst(string contents, string moduleHint = "?")
     {
-        var context = new ParseContext(new Scanner(contents))
+        if (contents is null) throw new ArgumentNullException(nameof(contents));
+
+        int failureOffset;
+        string? reason = null;
+        try
         {
-            WhiteSpaceParser = SMIv2.MibWhiteSpace
-        };
+            if (MibGrammar.TryParseModule(contents, out var module, out (int Offset, int Line, int Column) failure))
+            {
+                return module;
+            }
 
-
-        var parseStack = new Stack<object>();
-        context.OnEnterParser += (parser, _) => { parseStack.Push(parser); };
-        context.OnExitParser += (_, _) => parseStack.Pop();
-
-        CompiledModule.TryParse(context, out var result, out var maybeError);
-        if (maybeError is { } error)
+            failureOffset = failure.Offset;
+        }
+        catch (MibGrammarException e)
         {
-            var remaining = context.Scanner.Cursor.Span;
-            var preview = remaining.Slice(0, Math.Min(32, remaining.Length)).ToString().Replace("\n", "\\n");
-            throw new ParseException(
-                $"""
-                 Failed to parse MIB module '{moduleHint}' @ {error.Position}
-                     Error: {error.Message}
-                     Stack:
-                         {string.Join(",        \n", parseStack)}
-                     Next: {preview}
-                 """,
-                error.Position
-            );
+            failureOffset = e.Offset;
+            reason = e.Reason;
         }
 
-        return result;
+        throw CreateParseException(contents, moduleHint, failureOffset, reason);
+    }
+
+    private static MibParseException CreateParseException(string contents, string moduleHint, int failureOffset, string? reason)
+    {
+        var offset = SkipTrivia(contents, failureOffset);
+        reason ??= offset == contents.Length ? "Unexpected end of input" : "Unexpected input";
+
+        var (line, column) = GetLineAndColumn(contents, offset);
+        var next = contents.Substring(offset, Math.Min(32, contents.Length - offset))
+            .Replace("\r", "\\r")
+            .Replace("\n", "\\n");
+        return new MibParseException(
+            moduleHint,
+            reason,
+            offset,
+            line,
+            column,
+            $"Failed to parse MIB module '{moduleHint}' at ({line}:{column}): {reason}. Next: '{next}'");
+    }
+
+    // Moves past the white space and "--" comments that precede the unexpected token.
+    private static int SkipTrivia(string contents, int offset)
+    {
+        while (offset < contents.Length)
+        {
+            if (char.IsWhiteSpace(contents[offset]))
+            {
+                offset++;
+            }
+            else if (offset + 1 < contents.Length && contents[offset] == '-' && contents[offset + 1] == '-')
+            {
+                var end = contents.IndexOf('\n', offset);
+                offset = end < 0 ? contents.Length : end;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return offset;
+    }
+
+    // One-based like Parlot positions: only '\n' ends a line.
+    private static (int Line, int Column) GetLineAndColumn(string contents, int offset)
+    {
+        var line = 1;
+        var lineStart = 0;
+        for (var index = contents.IndexOf('\n'); index >= 0 && index < offset; index = contents.IndexOf('\n', index + 1))
+        {
+            line++;
+            lineStart = index + 1;
+        }
+
+        return (line, offset - lineStart + 1);
     }
 
     public static MibModule ParseModule(
