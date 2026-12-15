@@ -17,6 +17,16 @@ The namespace has been prefixed with `Westermo`.
 [![Docker Image CI](https://github.com/westermo/snmpsharp/actions/workflows/docker-image.yml/badge.svg)](https://github.com/westermo/snmpsharp/actions/workflows/docker-image.yml)
 [![CodeQL](https://github.com/westermo/snmpsharp/actions/workflows/codeql-analysis.yml/badge.svg)](https://github.com/westermo/snmpsharp/actions/workflows/codeql-analysis.yml)
 
+# SNMPv3 security
+
+SNMP privacy salts are now initialized with cryptographic randomness, and SNMPv1/v2c packets
+that need a request ID no longer generate it with a time-seeded `Random` instance.
+
+**Breaking change in 11.0:** SNMPv3 HMAC-SHA224 authentication now follows RFC 7860 (`usmHMAC128SHA224AuthProtocol`):
+correct SHA-224 key localization and a 16-byte MAC. Earlier versions derived non-standard keys
+and 21-byte MACs, so they could not interoperate with other SNMP implementations and can't
+communicate with this version. `AuthenticationSHA224.Name` is now `HMAC-SHA224`.
+
 # Type conversions
 
 The SMI value types convert to and from the corresponding .NET types:
