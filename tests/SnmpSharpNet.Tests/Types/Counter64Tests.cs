@@ -27,7 +27,7 @@ public class Counter64Tests
     [Arguments(ulong.MaxValue)]
     public async Task EnsureLengthCalculationWorks(ulong value)
     {
-        Span<byte> stack = stackalloc byte[UInteger32.MaxEncodedSize];
+        Span<byte> stack = stackalloc byte[Counter64.MaxEncodedSize];
         var integer = new Counter64(value);
         var result = integer.Encode(stack);
         await Assert.That(result).IsEqualTo(integer.ByteLength);

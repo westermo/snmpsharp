@@ -115,7 +115,11 @@ public class SpanValueTests
         Span<byte> counterBuffer = stackalloc byte[Counter64.MaxEncodedSize];
         length = new Counter64(ulong.MaxValue).Encode(counterBuffer);
         await Assert.That(counterBuffer[..length].SequenceEqual(
-            new byte[] { SnmpConstants.SMI_COUNTER64, 0x08, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff }))
+            new byte[] { SnmpConstants.SMI_COUNTER64, 0x09, 0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff }))
             .IsTrue();
+
+        length = new Counter64(128).Encode(counterBuffer);
+        await Assert.That(counterBuffer[..length].SequenceEqual(
+            new byte[] { SnmpConstants.SMI_COUNTER64, 0x02, 0x00, 0x80 })).IsTrue();
     }
 }

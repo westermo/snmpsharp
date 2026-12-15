@@ -78,6 +78,8 @@ request IDs no longer use time-seeded `Random` instances.
   correct SHA-224 key localization and a 16-byte MAC. Earlier versions derived non-standard keys
   and 21-byte MACs, so they could not interoperate with other SNMP implementations and can't
   communicate with this version. `AuthenticationSHA224.Name` is now `HMAC-SHA224`.
+- `Counter64` values with the high bit set now encode with the leading `0x00` that BER requires,
+  so strict decoders no longer read them as negative.
 - `OctetString.ToString()` now shows valid non-ASCII UTF-8, such as `café`, as text instead of
   hexadecimal. Invalid UTF-8 and control characters other than line breaks and a trailing NUL
   still produce hexadecimal.

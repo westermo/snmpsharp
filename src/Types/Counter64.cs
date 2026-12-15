@@ -17,6 +17,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Globalization;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 
 namespace SnmpSharpNet;
@@ -495,22 +496,16 @@ public class Counter64 : AsnType, IComparable<ulong>, IComparable<Counter64>,
 
     private int EncodeValue(Span<byte> buffer)
     {
-        Span<byte> b = stackalloc byte[sizeof(ulong)];
-        BinaryPrimitives.WriteUInt64BigEndian(b, _value);
-        var start = 0;
-        while (start < b.Length && b[start] == 0) start++;
-        if (start == b.Length)
-        {
-            buffer[0] = 0;
-            return 1;
-        }
-
-        var value = b[start..];
-        value.CopyTo(buffer);
-        return value.Length;
+        // A leading 0x00 keeps values with the high bit set from decoding as negative BER integers.
+        Span<byte> b = stackalloc byte[sizeof(ulong) + 1];
+        b[0] = 0;
+        BinaryPrimitives.WriteUInt64BigEndian(b[1..], _value);
+        var length = MemberByteLength();
+        b[^length..].CopyTo(buffer);
+        return length;
     }
 
-    public const int MaxEncodedSize = MaxHeaderSize + sizeof(ulong);
+    public const int MaxEncodedSize = MaxHeaderSize + sizeof(ulong) + 1;
 
     /// <summary>
     ///     Decode BER encoded Counter64 value
@@ -567,14 +562,7 @@ public class Counter64 : AsnType, IComparable<ulong>, IComparable<Counter64>,
         }
     }
 
-    private int MemberByteLength()
-    {
-        Span<byte> b = stackalloc byte[sizeof(ulong)];
-        BinaryPrimitives.WriteUInt64BigEndian(b, Value);
-        var start = 0;
-        while (start < b.Length && b[start] == 0) start++;
-        return start == b.Length ? 1 : b.Length - start;
-    }
+    private int MemberByteLength() => (64 - BitOperations.LeadingZeroCount(_value)) / 8 + 1;
 
     #endregion
 }
