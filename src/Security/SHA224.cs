@@ -1,20 +1,36 @@
 ﻿using System;
+using System.Buffers.Binary;
+using System.Numerics;
 using System.Security.Cryptography;
 
 namespace SnmpSharpNet;
 
 /// <summary>
-/// Modified in large part from https://github.com/TerryJackson/Secure-Hash-Algorithms/blob/master/Sha.cs
+///     SHA-224 hash algorithm (FIPS 180-4), which the .NET base class library does not provide.
 /// </summary>
 public sealed class SHA224 : HashAlgorithm
 {
-    private static readonly uint[] _initialHashValues =
+    public const int HashSizeInBytes = 28;
+    private const int BlockSizeInBytes = 64;
+
+    private readonly uint[] _state = new uint[8];
+    private readonly byte[] _buffer = new byte[BlockSizeInBytes];
+    private int _bufferLength;
+    private ulong _messageLength;
+
+    public SHA224()
+    {
+        HashSizeValue = HashSizeInBytes * 8;
+        Initialize();
+    }
+
+    private static ReadOnlySpan<uint> InitialState =>
     [
         0xc1059ed8, 0x367cd507, 0x3070dd17, 0xf70e5939,
         0xffc00b31, 0x68581511, 0x64f98fa7, 0xbefa4fa4
     ];
 
-    private static readonly uint[] _k =
+    private static ReadOnlySpan<uint> RoundConstants =>
     [
         0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
         0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -26,195 +42,153 @@ public sealed class SHA224 : HashAlgorithm
         0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
     ];
 
-    private readonly byte[] _hashValue;
-    private readonly uint[] _state;
+    public new static SHA224 Create() => new();
 
-    public SHA224()
+    public static byte[] HashData(ReadOnlySpan<byte> data)
     {
-        HashSizeValue = 224;
-        _state = new uint[8];
-        _hashValue = new byte[28];
-        _buffer = new byte[BlockSize];
-        Initialize();
+        var hash = new byte[HashSizeInBytes];
+        HashData(data, hash);
+        return hash;
     }
 
-    private static void ForeachBlock(ReadOnlySpan<byte> paddedtext, Span<uint> state,
-        Action<ReadOnlySpan<uint>, Span<uint>, Span<uint>> ProcessBlock)
+    public static int HashData(ReadOnlySpan<byte> data, Span<byte> destination)
     {
-        // We are assuming M has been padded, so the number of bits in M is divisible by 512 
-        var numberBlocks = paddedtext.Length * 8 / 512; // same as: paddedtext.Length / 64
+        if (destination.Length < HashSizeInBytes)
+            throw new ArgumentException("Destination is too short.", nameof(destination));
 
-        Span<uint> words = stackalloc uint[16];
-        Span<uint> W = stackalloc uint[64];
-        for (var i = 0; i < numberBlocks; i++)
-        {
-            ShaUtilities.ByteArrayToUintArray(paddedtext.Slice(i * 64, 64), words);
-            ProcessBlock(words, state, W);
-        }
-
-        W.Clear();
-        words.Clear();
+        Span<uint> state = stackalloc uint[8];
+        InitialState.CopyTo(state);
+        var remainder = ProcessBlocks(data, state);
+        Finish(state, remainder, (ulong)data.Length, destination);
+        state.Clear();
+        return HashSizeInBytes;
     }
 
-    private static void PadPlainText512(ReadOnlySpan<byte> plaintext, Span<byte> paddedText, int numberOfZerosToAdd)
+    public override void Initialize()
     {
-        var count = 0;
-        foreach (var b in plaintext)
+        InitialState.CopyTo(_state);
+        Array.Clear(_buffer);
+        _bufferLength = 0;
+        _messageLength = 0;
+    }
+
+    protected override void HashCore(byte[] array, int ibStart, int cbSize) =>
+        HashCore(array.AsSpan(ibStart, cbSize));
+
+    protected override void HashCore(ReadOnlySpan<byte> source)
+    {
+        _messageLength += (ulong)source.Length;
+        if (_bufferLength > 0)
         {
-            paddedText[count++] = b;
+            var count = Math.Min(source.Length, BlockSizeInBytes - _bufferLength);
+            source[..count].CopyTo(_buffer.AsSpan(_bufferLength));
+            _bufferLength += count;
+            source = source[count..];
+            if (_bufferLength < BlockSizeInBytes) return;
+
+            ProcessBlock(_buffer, _state);
+            _bufferLength = 0;
         }
 
-        // Start the padding by concatenating 1000_0000 = 0x80 = 128
-        paddedText[count++] = 0x80;
+        var remainder = ProcessBlocks(source, _state);
+        remainder.CopyTo(_buffer);
+        _bufferLength = remainder.Length;
+    }
 
-        // Next add n zero bytes
-        for (var i = 0; i < numberOfZerosToAdd; i++)
+    protected override byte[] HashFinal()
+    {
+        var hash = new byte[HashSizeInBytes];
+        Finish(_state, _buffer.AsSpan(0, _bufferLength), _messageLength, hash);
+        return hash;
+    }
+
+    protected override bool TryHashFinal(Span<byte> destination, out int bytesWritten)
+    {
+        if (destination.Length < HashSizeInBytes)
         {
-            paddedText[count++] = 0;
+            bytesWritten = 0;
+            return false;
         }
 
-        // Now add 8 bytes (64 bits) to represent the length of the message in bits
-        Span<byte> B = stackalloc byte[sizeof(ulong)];
-        BitConverter.TryWriteBytes(B, (ulong)plaintext.Length * 8);
-
-        B.Reverse();
-        B.CopyTo(paddedText[count..]);
-        B.Clear();
+        Finish(_state, _buffer.AsSpan(0, _bufferLength), _messageLength, destination);
+        bytesWritten = HashSizeInBytes;
+        return true;
     }
 
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
-            Array.Clear(_hashValue, 0, _hashValue.Length);
-            Array.Clear(_state, 0, _state.Length);
-            Array.Clear(_buffer, 0, _buffer.Length);
+            Array.Clear(_state);
+            Array.Clear(_buffer);
         }
 
         base.Dispose(disposing);
     }
 
-    private static int PadSize(ReadOnlySpan<byte> plaintext, out int numberOfZerosToAdd)
+    private static ReadOnlySpan<byte> ProcessBlocks(ReadOnlySpan<byte> data, Span<uint> state)
     {
-        // After padding the total bits of the output will be divisible by 512.
-        var numberBits = plaintext.Length * 8;
-        var t = (numberBits + 8 + 64) / 512;
+        while (data.Length >= BlockSizeInBytes)
+        {
+            ProcessBlock(data[..BlockSizeInBytes], state);
+            data = data[BlockSizeInBytes..];
+        }
 
-        // Note that 512 * (t + 1) is the least multiple of 512 greater than (numberBits + 8 + 64)
-        // Therefore the number of zero bits we need to add is
-        var k = 512 * (t + 1) - (numberBits + 8 + 64);
-
-        // Since numberBits % 8 = 0, we know k % 8 = 0. So n = k / 8 is the number of zero bytes to add.
-        numberOfZerosToAdd = k / 8;
-        return plaintext.Length + 1 + numberOfZerosToAdd + sizeof(ulong);
+        return data;
     }
 
-    // Most of these functions have a uint version and a Word64 version.
-    // Sometimes they are the same (Ch, Maj,..) but sometimes different (Sigma0_256, Sigma0_512).
-    // We do not need a RotL or Parity function for Word64 since they are only used in Sha-1.
-
-    private static uint ShR(int n, uint x)
+    // Pads the final partial block with 0x80, zeros and the 64-bit message bit length, then writes the digest.
+    private static void Finish(Span<uint> state, ReadOnlySpan<byte> remainder, ulong messageLength,
+        Span<byte> destination)
     {
-        // should have 0 <= n < 32
-        return x >> n;
+        Span<byte> padded = stackalloc byte[2 * BlockSizeInBytes];
+        padded.Clear();
+        remainder.CopyTo(padded);
+        padded[remainder.Length] = 0x80;
+        var paddedLength = remainder.Length < BlockSizeInBytes - sizeof(ulong)
+            ? BlockSizeInBytes
+            : 2 * BlockSizeInBytes;
+        BinaryPrimitives.WriteUInt64BigEndian(padded[(paddedLength - sizeof(ulong))..], messageLength * 8);
+        ProcessBlocks(padded[..paddedLength], state);
+        padded.Clear();
+
+        for (var i = 0; i < HashSizeInBytes / sizeof(uint); i++)
+            BinaryPrimitives.WriteUInt32BigEndian(destination[(i * sizeof(uint))..], state[i]);
     }
 
-    private static uint RotR(int n, uint x)
+    private static void ProcessBlock(ReadOnlySpan<byte> block, Span<uint> state)
     {
-        // should have 0 <= n < 32
-        return (x >> n) | (x << (32 - n));
-    }
-
-    private static uint Ch(uint x, uint y, uint z)
-    {
-        return (x & y) ^ (~x & z);
-    }
-
-
-    private static uint Maj(uint x, uint y, uint z)
-    {
-        return (x & y) ^ (x & z) ^ (y & z);
-    }
-
-    private static uint Sigma0_256(uint x)
-    {
-        return RotR(2, x) ^ RotR(13, x) ^ RotR(22, x);
-    }
-
-    private static uint Sigma1_256(uint x)
-    {
-        return RotR(6, x) ^ RotR(11, x) ^ RotR(25, x);
-    }
-
-    private static uint Sigma0_224(uint x)
-    {
-        return RotR(7, x) ^ RotR(18, x) ^ ShR(3, x);
-    }
-
-    private static uint Sigma1_224(uint x)
-    {
-        return RotR(17, x) ^ RotR(19, x) ^ ShR(10, x);
-    }
-
-    private static void Sha224Algorithm(ReadOnlySpan<byte> plaintext, ReadOnlySpan<uint> initialState,
-        Span<uint> state, Span<byte> targetBuffer)
-    {
-        //Make the allocation, either on the stack or on the heap depending on size
-        var totalSize = PadSize(plaintext, out var numberOfZerosToAdd);
-        var paddedText = totalSize < 4096 ? stackalloc byte[totalSize] : new byte[totalSize];
-
-        PadPlainText512(plaintext, paddedText, numberOfZerosToAdd);
-
-        initialState.CopyTo(state);
-        ForeachBlock(paddedText, state, ProcessBlock);
-        paddedText.Clear();
-        if (targetBuffer.Length == 0) return;
-        // Concatenate all the uint Hash Values
-        Span<byte> hash = stackalloc byte[state.Length * 4];
-        ShaUtilities.UintArrayToByteArray(state, hash);
-
-        // The number of bytes in the final output hash 
-
-        hash[..HashSizeInBytes].CopyTo(targetBuffer);
-        hash.Clear();
-    }
-
-    private static void ProcessBlock(ReadOnlySpan<uint> block, Span<uint> state, Span<uint> W)
-    {
-        // The message schedule.
-
-        // Prepare the message schedule W.
-        // The first 16 words in W are the same as the words of the block.
-        // The remaining 64-16 = 48 words in W are functions of the previously defined words. 
-        block.CopyTo(W);
+        Span<uint> w = stackalloc uint[64];
+        for (var t = 0; t < 16; t++)
+            w[t] = BinaryPrimitives.ReadUInt32BigEndian(block[(t * sizeof(uint))..]);
         for (var t = 16; t < 64; t++)
-            W[t] = Sigma1_224(W[t - 2]) + W[t - 7] + Sigma0_224(W[t - 15]) + W[t - 16];
+        {
+            var s0 = BitOperations.RotateRight(w[t - 15], 7) ^ BitOperations.RotateRight(w[t - 15], 18) ^
+                     (w[t - 15] >> 3);
+            var s1 = BitOperations.RotateRight(w[t - 2], 17) ^ BitOperations.RotateRight(w[t - 2], 19) ^
+                     (w[t - 2] >> 10);
+            w[t] = w[t - 16] + s0 + w[t - 7] + s1;
+        }
 
-        // Set the working variables a,...,h to the current hash values.
-        var a = state[0];
-        var b = state[1];
-        var c = state[2];
-        var d = state[3];
-        var e = state[4];
-        var f = state[5];
-        var g = state[6];
-        var h = state[7];
-
+        uint a = state[0], b = state[1], c = state[2], d = state[3];
+        uint e = state[4], f = state[5], g = state[6], h = state[7];
+        var k = RoundConstants;
         for (var t = 0; t < 64; t++)
         {
-            var T1 = h + Sigma1_256(e) + Ch(e, f, g) + _k[t] + W[t];
-            var T2 = Sigma0_256(a) + Maj(a, b, c);
+            var t1 = h + (BitOperations.RotateRight(e, 6) ^ BitOperations.RotateRight(e, 11) ^
+                          BitOperations.RotateRight(e, 25)) + ((e & f) ^ (~e & g)) + k[t] + w[t];
+            var t2 = (BitOperations.RotateRight(a, 2) ^ BitOperations.RotateRight(a, 13) ^
+                      BitOperations.RotateRight(a, 22)) + ((a & b) ^ (a & c) ^ (b & c));
             h = g;
             g = f;
             f = e;
-            e = d + T1;
+            e = d + t1;
             d = c;
             c = b;
             b = a;
-            a = T1 + T2;
+            a = t1 + t2;
         }
 
-        // Update the current value of the hash H after processing block i.
         state[0] += a;
         state[1] += b;
         state[2] += c;
@@ -223,79 +197,6 @@ public sealed class SHA224 : HashAlgorithm
         state[5] += f;
         state[6] += g;
         state[7] += h;
+        w.Clear();
     }
-
-    public override void Initialize()
-    {
-        Array.Copy(_initialHashValues, _state, _initialHashValues.Length);
-    }
-
-    protected override void HashCore(byte[] array, int initialBlockStart, int currentBlockSize)
-    {
-        HashCore(array, initialBlockStart, currentBlockSize);
-    }
-
-    private int _bufferLength;
-    private readonly byte[] _buffer;
-    private const int BlockSize = 512;
-
-    private void HashCore(ReadOnlySpan<byte> array, int initialBlockStart, int currentBlockSize)
-    {
-        var offset = initialBlockStart;
-        var remaining = currentBlockSize;
-
-        if (_bufferLength > 0)
-        {
-            var toCopy = Math.Min(remaining, BlockSize - _bufferLength);
-            array.Slice(offset, toCopy).CopyTo(_buffer.AsSpan(_bufferLength, toCopy));
-            _bufferLength += toCopy;
-            offset += toCopy;
-            remaining -= toCopy;
-
-            if (_bufferLength == BlockSize)
-            {
-                Transform(_buffer, _hashValue);
-                _bufferLength = 0;
-            }
-        }
-
-        while (remaining >= BlockSize)
-        {
-            Transform(array.Slice(offset, BlockSize), Span<byte>.Empty);
-            offset += BlockSize;
-            remaining -= BlockSize;
-        }
-
-        if (remaining <= 0) return;
-        array.Slice(offset, remaining).CopyTo(_buffer.AsSpan(0, remaining));
-        _bufferLength = remaining;
-    }
-
-    protected override byte[] HashFinal()
-    {
-        Transform(_buffer.AsSpan(0, _bufferLength), _hashValue);
-        return _hashValue;
-    }
-
-    private void Transform(ReadOnlySpan<byte> block, Span<byte> hash)
-    {
-        Sha224Algorithm(block, _state, _state, hash);
-    }
-
-    public static byte[] HashData(ReadOnlySpan<byte> data)
-    {
-        var array = new byte[HashSizeInBytes];
-        Sha224Algorithm(data, _initialHashValues, stackalloc uint[_initialHashValues.Length], array);
-        return array;
-    }
-
-    public static int HashData(ReadOnlySpan<byte> data, Span<byte> target)
-    {
-        Sha224Algorithm(data, _initialHashValues, stackalloc uint[_initialHashValues.Length], target);
-        return HashSizeInBytes;
-    }
-
-    public const int HashSizeInBytes = 28;
-
-    public new static SHA224 Create() => new();
 }
