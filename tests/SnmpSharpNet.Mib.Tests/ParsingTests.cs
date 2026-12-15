@@ -1,5 +1,3 @@
-using Parlot;
-using Parlot.Fluent;
 using SnmpSharpNet.Mib.Ast;
 using System.Linq;
 
@@ -26,9 +24,8 @@ public abstract class ParseTestCase(string Name)
         yield return UnsignedRangeBeyondInt64;
     }
 
-    public static readonly ParseTestCase MacroDefinitionItem = new ParseTestCase<ModuleItem>(
+    public static readonly ParseTestCase MacroDefinitionItem = new ItemParseTestCase<MacroDefinition>(
         nameof(MacroDefinitionItem),
-        ModuleItem.Parser,
         """
         MODULE-IDENTITY MACRO ::=
         BEGIN
@@ -48,9 +45,8 @@ public abstract class ParseTestCase(string Name)
         """
     );
 
-    public static readonly ParseTestCase ChoiceTypeAssignment = new ParseTestCase<ModuleItem>(
+    public static readonly ParseTestCase ChoiceTypeAssignment = new ItemParseTestCase<TypeAssignment>(
         nameof(ChoiceTypeAssignment),
-        ModuleItem.Parser,
         """
         SimpleSyntax ::=
             CHOICE {
@@ -65,9 +61,8 @@ public abstract class ParseTestCase(string Name)
         """
     );
 
-    public static readonly ParseTestCase TaggedTypeAssignment = new ParseTestCase<ModuleItem>(
+    public static readonly ParseTestCase TaggedTypeAssignment = new ItemParseTestCase<TypeAssignment>(
         nameof(TaggedTypeAssignment),
-        ModuleItem.Parser,
         """
         Counter32 ::=
             [APPLICATION 1]
@@ -76,9 +71,8 @@ public abstract class ParseTestCase(string Name)
         """
     );
 
-    public static readonly ParseTestCase UnsignedRangeBeyondInt64 = new ParseTestCase<ModuleItem>(
+    public static readonly ParseTestCase UnsignedRangeBeyondInt64 = new ItemParseTestCase<TypeAssignment>(
         nameof(UnsignedRangeBeyondInt64),
-        ModuleItem.Parser,
         """
         Counter64 ::=
             [APPLICATION 6]
@@ -87,15 +81,13 @@ public abstract class ParseTestCase(string Name)
         """
     );
 
-    public static readonly ParseTestCase EmptyModule = new ParseTestCase<ModuleDefinition>(
+    public static readonly ParseTestCase EmptyModule = new ModuleParseTestCase(
         nameof(EmptyModule),
-        ModuleDefinition.EntryPoint,
         "WESTERMO-INTERFACE-MIB DEFINITIONS ::= BEGIN END$"
     );
 
-    public static readonly ParseTestCase TableEntryDef = new ParseTestCase<EntryDef>(
+    public static readonly ParseTestCase TableEntryDef = new ItemParseTestCase<EntryDef>(
         nameof(TableEntryDef),
-        EntryDef.Parser,
         """
         IfRefEntry ::= SEQUENCE {
             ifRefIndex      IfaceRefIndex,
@@ -108,9 +100,8 @@ public abstract class ParseTestCase(string Name)
         """
     );
 
-    public static readonly ParseTestCase TextualConvention = new ParseTestCase<ModuleItem>(
+    public static readonly ParseTestCase TextualConvention = new ItemParseTestCase<TextualConvention>(
         nameof(TextualConvention),
-        ModuleItem.Parser,
         """
         IfaceRefIndex ::= TEXTUAL-CONVENTION
             DISPLAY-HINT "d"
@@ -122,18 +113,16 @@ public abstract class ParseTestCase(string Name)
         """
     );
 
-    public static readonly ParseTestCase ObjectIdentifierAssignment = new ParseTestCase<ModuleItem>(
+    public static readonly ParseTestCase ObjectIdentifierAssignment = new ItemParseTestCase<ObjectIdentifier>(
         nameof(ObjectIdentifierAssignment),
-        ModuleItem.Parser,
         """
         wmoInterfaceObjects OBJECT IDENTIFIER ::= { wmoInterface 1 }
         $
         """
     );
 
-    public static readonly ParseTestCase ModuleIdentityAssignment = new ParseTestCase<ModuleItem>(
+    public static readonly ParseTestCase ModuleIdentityAssignment = new ItemParseTestCase<ModuleIdentity>(
         nameof(ModuleIdentityAssignment),
-        ModuleItem.Parser,
         """
         wmoInterface MODULE-IDENTITY
             LAST-UPDATED "201908300000Z"
@@ -147,9 +136,8 @@ public abstract class ParseTestCase(string Name)
         """
     );
 
-    public static readonly ParseTestCase ConceptualTableAssignment = new ParseTestCase<ModuleItem>(
+    public static readonly ParseTestCase ConceptualTableAssignment = new ItemParseTestCase<ConceptualTable>(
         nameof(ConceptualTableAssignment),
-        ModuleItem.Parser,
         """
         ifRefTable OBJECT-TYPE
             SYNTAX      SEQUENCE OF IfRefEntry
@@ -162,9 +150,8 @@ public abstract class ParseTestCase(string Name)
         """
     );
 
-    public static readonly ParseTestCase ConceptualRowAssignment = new ParseTestCase<ModuleItem>(
+    public static readonly ParseTestCase ConceptualRowAssignment = new ItemParseTestCase<ConceptualRow>(
         nameof(ConceptualRowAssignment),
-        ModuleItem.Parser,
         """
         ifRefEntry OBJECT-TYPE
             SYNTAX      IfRefEntry
@@ -178,9 +165,8 @@ public abstract class ParseTestCase(string Name)
         """
     );
 
-    public static readonly ParseTestCase LeafObjectAssignment = new ParseTestCase<ModuleItem>(
+    public static readonly ParseTestCase LeafObjectAssignment = new ItemParseTestCase<LeafObject>(
         nameof(LeafObjectAssignment),
-        ModuleItem.Parser,
         """
         ifRefIndex OBJECT-TYPE
             SYNTAX      Integer32
@@ -193,9 +179,8 @@ public abstract class ParseTestCase(string Name)
         """
     );
 
-    public static readonly ParseTestCase NotificationTypeAssignment = new ParseTestCase<ModuleItem>(
+    public static readonly ParseTestCase NotificationTypeAssignment = new ItemParseTestCase<NotificationType>(
         nameof(NotificationTypeAssignment),
-        ModuleItem.Parser,
         """
         linkDown NOTIFICATION-TYPE
             OBJECTS { ifIndex, ifAdminStatus, ifOperStatus }
@@ -207,9 +192,8 @@ public abstract class ParseTestCase(string Name)
         """
     );
 
-    public static readonly ParseTestCase IgnoredObjectGroup = new ParseTestCase<ModuleItem>(
+    public static readonly ParseTestCase IgnoredObjectGroup = new ItemParseTestCase<MacroObjectGroup>(
         nameof(IgnoredObjectGroup),
-        ModuleItem.Parser,
         """
         wmoInterfaceGroup OBJECT-GROUP
             OBJECTS {
@@ -226,9 +210,8 @@ public abstract class ParseTestCase(string Name)
         """
     );
 
-    public static readonly ParseTestCase IgnoredModuleCompliance = new ParseTestCase<ModuleItem>(
+    public static readonly ParseTestCase IgnoredModuleCompliance = new ItemParseTestCase<MacroModuleCompliance>(
         nameof(IgnoredModuleCompliance),
-        ModuleItem.Parser,
         """
         wmoInterfaceCompliance MODULE-COMPLIANCE
             STATUS  current
@@ -246,33 +229,44 @@ public abstract class ParseTestCase(string Name)
     public abstract void Run();
 
     public override string ToString() => Name;
-}
 
-class ParseTestCase<T>(string Name, Parser<T> Parser, string ToParse) : ParseTestCase(Name)
-{
-    public override void Run()
+    // Each case's text ends with a '$' sentinel, after the text its parser must consume.
+    protected static string BeforeSentinel(string text)
     {
-        var expectedEnd = ToParse.IndexOf('$');
+        var expectedEnd = text.IndexOf('$');
         if (expectedEnd < 0)
         {
             throw new Exception("Test case ToParse must contain a '$' sentinel");
         }
 
-        var context = new ParseContext(new Scanner(ToParse))
-        {
-            WhiteSpaceParser = SMIv2.MibWhiteSpace
-        };
-        var success = Parser.TryParse(context, out _, out var error);
-        if (!success)
-        {
-            throw new Exception($"Parse failed: {error?.Message}");
-        }
+        return text[..expectedEnd];
+    }
+}
 
-        context.SkipWhiteSpace();
-        if (context.Scanner.Cursor.Position.Offset != expectedEnd)
+// The grammar rules are private, so an item is parsed as the only definition of a module: text the item's
+// rule doesn't consume makes the module fail, or adds an item.
+class ItemParseTestCase<T>(string Name, string ToParse) : ParseTestCase(Name) where T : ModuleItem
+{
+    public override void Run()
+    {
+        var module = MibParser.ParseAst($"TEST-MIB DEFINITIONS ::= BEGIN\n{BeforeSentinel(ToParse)}\nEND", "TEST-MIB");
+        if (module.Items is not [T])
         {
             throw new Exception(
-                $"Parser stopped at offset {context.Scanner.Cursor.Position.Offset}, expected {expectedEnd}");
+                $"Expected a single {typeof(T).Name}, got [{string.Join(", ", module.Items.Select(item => item.GetType().Name))}]");
+        }
+    }
+}
+
+class ModuleParseTestCase(string Name, string ToParse) : ParseTestCase(Name)
+{
+    public override void Run()
+    {
+        var text = BeforeSentinel(ToParse);
+        var module = MibParser.ParseAst(text);
+        if (!text.StartsWith(module.Identifier.ToString(), StringComparison.Ordinal) || module.Items.Count != 0)
+        {
+            throw new Exception($"Unexpected module {module.Identifier} with {module.Items.Count} items");
         }
     }
 }
@@ -652,5 +646,67 @@ An administratively assigned string, which may be used
     public async Task SubParsersTest(ParseTestCase testCase)
     {
         testCase.Run();
+    }
+
+    [Test]
+    public async Task Ast_KeepsQuotedTextCommentsImportsAndIndexForms()
+    {
+        var ast = MibParser.ParseAst("""
+            TEST-MIB DEFINITIONS ::= BEGIN
+            -- A comment with ::= { and END
+            IMPORTS
+                Integer32, OBJECT-TYPE FROM SNMPv2-SMI -- trailing comment
+                DisplayString FROM SNMPv2-TC;
+            testRoot OBJECT IDENTIFIER ::= { iso 3 }
+            impliedEntry OBJECT-TYPE
+                SYNTAX ImpliedEntry
+                MAX-ACCESS not-accessible
+                STATUS current
+                DESCRIPTION "Text with -- dashes
+            and a new line"
+                INDEX { fixedIndex, IMPLIED nameIndex }
+                ::= { testRoot 1 }
+            plainEntry OBJECT-TYPE
+                SYNTAX PlainEntry
+                MAX-ACCESS not-accessible
+                STATUS current
+                INDEX { fixedIndex }
+                ::= { testRoot 2 }
+            END
+            """);
+
+        await Assert.That(ast.Imports.Select(import =>
+                $"{string.Join(",", import.symbols.Select(symbol => symbol.ToString()))} FROM {import.fromModule}"))
+            .IsEquivalentTo(["Integer32,OBJECT-TYPE FROM SNMPv2-SMI", "DisplayString FROM SNMPv2-TC"]);
+
+        var rows = ast.Items.OfType<ConceptualRow>().ToArray();
+        await Assert.That(rows.Length).IsEqualTo(2);
+        await Assert.That(rows[0].Description?.ToString().ReplaceLineEndings("\n"))
+            .IsEqualTo("Text with -- dashes\nand a new line");
+        await Assert.That(rows[0].Index.Select(index => $"{index.Name}:{index.IsImplied}"))
+            .IsEquivalentTo(["fixedIndex:False", "nameIndex:True"]);
+        await Assert.That(rows[1].Index.Select(index => $"{index.Name}:{index.IsImplied}"))
+            .IsEquivalentTo(["fixedIndex:False"]);
+
+        // Clauses that are missing stay absent rather than becoming empty text.
+        await Assert.That(rows[1].Description).IsNull();
+        await Assert.That(rows[1].Units).IsNull();
+        await Assert.That(rows[1].Reference).IsNull();
+    }
+
+    // Errors are located at the unexpected token, after white space and comments.
+    [Test]
+    [Arguments("TEST-MIB DEFINITIONS ::= BEGIN\n-- comment\nfoo OBJECT-TYPE\n    SYNTAX Integer32\n    MAX-ACCESS read-only\n    STATUS bogus\n    DESCRIPTION \"x\"\n    ::= { bar 1 }\nEND",
+        "Expected 'current', 'deprecated', or 'obsolete' after STATUS", 6, 12)]
+    // "Foo ::= TEXTUAL-CONVENTION" alone is also a valid type assignment, which must not hide the error.
+    [Arguments("TEST-MIB DEFINITIONS ::= BEGIN\nFoo ::= TEXTUAL-CONVENTION\n    STATUS bogus\n    DESCRIPTION \"x\"\n    SYNTAX INTEGER\nEND",
+        "Expected 'current', 'deprecated', or 'obsolete' after STATUS", 3, 12)]
+    [Arguments(" -- only a comment\n", "Unexpected end of input", 2, 1)]
+    public async Task ParseAst_ReportsWhereAndWhyParsingFailed(string source, string reason, int line, int column)
+    {
+        var exception = await Assert.That(() => MibParser.ParseAst(source, "TEST-MIB")).Throws<MibParseException>();
+
+        await Assert.That(exception!.Reason).IsEqualTo(reason);
+        await Assert.That((exception.Line, exception.Column)).IsEqualTo((line, column));
     }
 }
