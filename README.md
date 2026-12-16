@@ -4,7 +4,7 @@ Simple Network Management Protocol (SNMP) .Net library written in C# (csharp). I
 Code was originally forked by https://github.com/rqx110 from https://sourceforge.net/projects/snmpsharpnet/, then forked from https://sourceforge.net/projects/snmpsharpnet/ to https://github.com/westermo/snmpsharp.
 
 ## Westermo
-A product at Westermo was dependent on the original package authored by Milan Sinadinovic. As the product evolved, and was ported to .NET 9, the package had to be recompiled to not lock onto the .NET Framework. The result is a library that targets .NET 9.0. 
+A product at Westermo was dependent on the original package authored by Milan Sinadinovic. As the product evolved, the package had to be recompiled to not lock onto the .NET Framework. The core library now targets .NET 11; the MIB parser (`Westermo.SnmpSharpNet.Mib`) and the MIB source generator target .NET Standard 2.0.
 
 Westermo does not actively develop this package, but does not oppose collaboration. Even though the package is fairly complete (SNMP v1 and v2 is not going to change!), PRs are welcome should they benefit any users of SnmpSharpNet.
 
@@ -237,3 +237,16 @@ bool valid = Name.IsValidSize(2);     // false: the validator honours every rang
 Table entries expose the same members prefixed with the column name, for example `LabelMinSize`, `LabelMaxSize` and `IsValidLabelSize(int)`.
 
 > **Breaking change:** leaves, table-entry fields and notification fields with enumerated or BITS syntax were previously typed as `Integer32` / `OctetString`. They now use the generated enums. To get the ASN.1 value, call the leaf's `ToAsn(...)` (or `new Integer32((int)value)` / `SnmpBits.FromMask((ulong)value)`).
+
+# Benchmarks
+
+Run from the repository root with the .NET 11 SDK:
+
+```powershell
+dotnet run -c Release --project .\benchmark\SnmpSharpNet.Benchmarks
+dotnet run -c Release --project .\benchmark\SnmpSharpNet.Mib.Benchmarks -- --filter '*'
+```
+
+The first command runs the authentication benchmarks under both .NET 11 JIT and Native AOT.
+The AOT job needs the [platform's Native AOT prerequisites](https://learn.microsoft.com/dotnet/core/deploying/native-aot/#prerequisites).
+Both projects accept BenchmarkDotNet arguments after `--`, such as `--list flat` or `--filter`.
