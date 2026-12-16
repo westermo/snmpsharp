@@ -709,4 +709,30 @@ An administratively assigned string, which may be used
         await Assert.That(exception!.Reason).IsEqualTo(reason);
         await Assert.That((exception.Line, exception.Column)).IsEqualTo((line, column));
     }
+
+    [Test]
+    public async Task MibText_CanBeCreatedFromAString()
+    {
+        var whole = new MibText("ifIndex");
+        var slice = new MibText("-- ifIndex --", 3, 7);
+
+        await Assert.That((whole.Offset, whole.Length, whole.ToString())).IsEqualTo((0, 7, "ifIndex"));
+        await Assert.That((slice.Offset, slice.Length, slice.ToString())).IsEqualTo((3, 7, "ifIndex"));
+        await Assert.That(() => new MibText("abc", 4, 0)).Throws<ArgumentOutOfRangeException>();
+        await Assert.That(() => new MibText("abc", 2, 2)).Throws<ArgumentOutOfRangeException>();
+    }
+
+    [Test]
+    public async Task MibText_ComparesByContent_AndObjectEqualityIsSymmetric()
+    {
+        var whole = new MibText("ifIndex");
+        var slice = new MibText("-- ifIndex --", 3, 7);
+
+        await Assert.That(whole == slice).IsTrue();
+        await Assert.That(whole.GetHashCode()).IsEqualTo(slice.GetHashCode());
+        await Assert.That(slice == "ifIndex").IsTrue();
+        await Assert.That(slice.Equals("ifIndex")).IsTrue();
+        await Assert.That(((object)slice).Equals(whole)).IsTrue();
+        await Assert.That(((object)slice).Equals("ifIndex")).IsFalse();
+    }
 }

@@ -12,20 +12,27 @@ public readonly struct MibText : IEquatable<MibText>, IEquatable<string>
 {
     private readonly string? _source;
 
-    internal MibText(string source, int offset, int length)
+    /// <summary>Creates text that spans the whole of <paramref name="text"/>.</summary>
+    public MibText(string text)
+    {
+        _source = text ?? throw new ArgumentNullException(nameof(text));
+        Offset = 0;
+        Length = text.Length;
+    }
+
+    /// <summary>Creates text that spans <paramref name="length"/> chars of <paramref name="source"/>, starting at <paramref name="offset"/>.</summary>
+    public MibText(string source, int offset, int length)
     {
         if (source is null) throw new ArgumentNullException(nameof(source));
-        if ((uint)offset > (uint)source.Length || (uint)length > (uint)(source.Length - offset))
-        {
-            throw new ArgumentOutOfRangeException(nameof(length));
-        }
+        if ((uint)offset > (uint)source.Length) throw new ArgumentOutOfRangeException(nameof(offset));
+        if ((uint)length > (uint)(source.Length - offset)) throw new ArgumentOutOfRangeException(nameof(length));
 
         _source = source;
         Offset = offset;
         Length = length;
     }
 
-    /// <summary>The offset of the text in the parsed MIB source.</summary>
+    /// <summary>The offset of the text in its source.</summary>
     public int Offset { get; }
 
     /// <summary>The number of chars in the text.</summary>
@@ -44,12 +51,8 @@ public readonly struct MibText : IEquatable<MibText>, IEquatable<string>
 
     public bool Equals(string? other) => other is not null && Span.SequenceEqual(other.AsSpan());
 
-    public override bool Equals(object? obj) => obj switch
-    {
-        MibText text => Equals(text),
-        string text => Equals(text),
-        _ => false
-    };
+    // Like string, only matches its own type, which keeps boxed equality symmetric and consistent with the hash.
+    public override bool Equals(object? obj) => obj is MibText text && Equals(text);
 
     public override int GetHashCode()
     {

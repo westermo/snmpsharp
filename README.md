@@ -155,7 +155,7 @@ The NuGet package makes this property visible to the generator. When you referen
 
 Breaking changes to `Westermo.SnmpSharpNet.Mib` 11.0:
 
-- Text in the AST, such as names and descriptions, is a `MibText` instead of a `Parlot.TextSpan`. `MibText` compares by content, including with a `string`, and `ToString()` returns the text.
+- Text in the AST, such as names and descriptions, is a `MibText` instead of a `Parlot.TextSpan`. Unlike `TextSpan`, it has no implicit conversion from `string`; create one with `new MibText(text)`. `MibText` compares by content, including with a `string` through `==` and `Equals(string)`, and `ToString()` returns the text.
 - A missing optional clause (`UNITS`, `REFERENCE`, `DISPLAY-HINT`, or an object's `DESCRIPTION`) is `null` in the AST; it was previously empty text. Resolved `MibModule` items are unchanged.
 - The grammar is internal. `SMIv2`, the `Parser` and `InnerParser` fields of the AST types, and `Mib.Ast.ParserExtension` and `Named<T>` were removed; parse whole modules with `MibParser`.
 - A parse failure throws `MibParseException`, a `FormatException`, instead of `Parlot.ParseException`. Its `Reason`, `Offset`, `Line` and `Column` locate the unexpected token, after any white space or comments. Input that isn't a module, such as an empty file, now throws instead of returning `null`.
