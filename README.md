@@ -52,6 +52,8 @@ Converting a `string` to `Oid` throws `FormatException`/`OverflowException` for 
 
 `SnmpSharpNet.Mib.SourceGenerator` is a Roslyn incremental source generator that reads `.mib` files at compile time and emits a strongly typed, global C# representation of the complete OID tree. No attributes or hand-written partial classes are required.
 
+The packaged generator supports Roslyn 5.0 or later on a .NET 9 or later compiler host and emits C# 14 code, independently of the core library's target framework.
+
 ## Basic usage
 
 Add the generator as an `Analyzer` reference and list your MIB files as `AdditionalFiles`:
@@ -156,6 +158,18 @@ The NuGet package makes this property visible to the generator. When you referen
   <CompilerVisibleProperty Include="SnmpSharpNetEmbedMibSources"/>
 </ItemGroup>
 ```
+
+## Parsing MIB source
+
+`MibParser.ParseAst` and `MibParser.ParseAstFile` parse one MIB module into the AST types in `SnmpSharpNet.Mib.Ast`. The parser is generated at build time by the Parlot source generator, so neither `Westermo.SnmpSharpNet.Mib` nor the source generator package depends on Parlot at runtime. Parsing no longer compiles a parser on first use, and works in Native AOT applications.
+
+Breaking changes to `Westermo.SnmpSharpNet.Mib` 11.0:
+
+- Text in the AST, such as names and descriptions, is a `MibText` instead of a `Parlot.TextSpan`. Unlike `TextSpan`, it has no implicit conversion from `string`; create one with `new MibText(text)`. `MibText` compares by content, including with a `string` through `==` and `Equals(string)`, and `ToString()` returns the text.
+- A missing optional clause (`UNITS`, `REFERENCE`, `DISPLAY-HINT`, or an object's `DESCRIPTION`) is `null` in the AST; it was previously empty text. Resolved `MibModule` items are unchanged.
+- The grammar is internal. `SMIv2`, the `Parser` and `InnerParser` fields of the AST types, and `Mib.Ast.ParserExtension` and `Named<T>` were removed; parse whole modules with `MibParser`.
+- A parse failure throws `MibParseException`, a `FormatException`, instead of `Parlot.ParseException`. Its `Reason`, `Offset`, `Line` and `Column` locate the unexpected token, after any white space or comments. Input that isn't a module, such as an empty file, now throws instead of returning `null`.
+- Generator `SNMP001` parse diagnostics are located at the unexpected token. They were previously off by one line and one column.
 
 ## Interoperability tests
 

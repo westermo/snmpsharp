@@ -6,7 +6,6 @@ using System.IO;
 using System.Threading;
 using System.Collections.Generic;
 using System.Linq;
-using Parlot;
 
 namespace SnmpSharpNet.Mib.SourceGenerator;
 
@@ -39,9 +38,9 @@ public record struct GenMibDefinition(
             }
             module = mod;
         }
-        catch (ParseException e)
+        catch (MibParseException e)
         {
-            module = Diagnostic.Create(Diagnostics.ParseError, loc.WithPosition(e.Position), e.Message);
+            module = Diagnostic.Create(Diagnostics.ParseError, loc.WithPosition(e.Offset, e.Line, e.Column), e.Message);
         }
         return new GenMibDefinition(name, loc, module, warnings, source);
     }

@@ -492,6 +492,25 @@ public class SemanticValidationTests
         await Assert.That(diagnostics.Count(diagnostic => diagnostic.Id == "SNMP001")).IsEqualTo(1);
     }
 
+    [Test]
+    public async Task Validate_ReportsParseErrorsAtTheUnexpectedToken()
+    {
+        var diagnostics = Validate("""
+                                   TEST-MIB DEFINITIONS ::= BEGIN
+                                   -- comment
+                                   foo OBJECT-TYPE
+                                       SYNTAX Integer32
+                                       MAX-ACCESS read-only
+                                       STATUS bogus
+                                       DESCRIPTION "x"
+                                       ::= { bar 1 }
+                                   END
+                                   """);
+
+        var position = diagnostics.Single(diagnostic => diagnostic.Id == "SNMP001").Location.GetLineSpan().StartLinePosition;
+        await Assert.That((position.Line, position.Character)).IsEqualTo((5, 11));
+    }
+
     private static IReadOnlyList<Diagnostic> Validate(string source)
     {
         AssemblyLoadContext.Default.LoadFromAssemblyPath(

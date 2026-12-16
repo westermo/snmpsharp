@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
-using Parlot;
 using CodeSpan = Microsoft.CodeAnalysis.Text.TextSpan;
 
 namespace SnmpSharpNet.Mib.SourceGenerator;
@@ -135,12 +134,13 @@ internal static class Extensions
             return Location.Create(text.Path, new CodeSpan(), new LinePositionSpan());
         }
 
-        public Location WithPosition(TextPosition position)
+        // Parse positions are one-based; Roslyn line positions are zero-based.
+        public Location WithPosition(int offset, int line, int column)
         {
-            var linePos = new LinePosition(position.Line, position.Column);
+            var linePos = new LinePosition(line - 1, column - 1);
             return Location.Create(
                 location.GetLineSpan().Path,
-                new CodeSpan(position.Offset, 1),
+                new CodeSpan(offset, 1),
                 new LinePositionSpan(linePos, linePos)
             );
         }

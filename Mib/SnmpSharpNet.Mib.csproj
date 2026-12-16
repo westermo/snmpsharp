@@ -7,7 +7,10 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Parlot"/>
+        <!-- Build-only: generates the MIB parser from Ast/MibGrammar.parlot.cs without a runtime Parlot dependency. -->
+        <PackageReference Include="Parlot.SourceGenerator" PrivateAssets="all"/>
+        <!-- Required at runtime by the generated parser on netstandard2.0. -->
+        <PackageReference Include="System.Memory"/>
     </ItemGroup>
 
 </Project>

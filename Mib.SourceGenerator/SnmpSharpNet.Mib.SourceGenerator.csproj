@@ -12,12 +12,10 @@
 
     <ItemGroup>
         <ProjectReference Include="../Mib/SnmpSharpNet.Mib.csproj" PrivateAssets="all" GeneratePathProperty="true"/>
-        <PackageReference Include="Parlot" PrivateAssets="all" GeneratePathProperty="true"/>
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all"/>
         <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all"/>
         <None Include="$(OutputPath)\$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false"/>
         <None Include="$(TargetDir)SnmpSharpNet.Mib.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false"/>
-        <None Include="$(PKGParlot)\lib\netstandard2.0\*.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false"/>
         <None Update="build\Westermo.SnmpSharpNet.Mib.SourceGenerator.props" Pack="true" PackagePath="build\Westermo.SnmpSharpNet.Mib.SourceGenerator.props;buildTransitive\Westermo.SnmpSharpNet.Mib.SourceGenerator.props"/>
     </ItemGroup>
 
@@ -34,7 +32,6 @@
     <Target Name="GetDependencyTargetPaths" AfterTargets="ResolveReferences">
         <ItemGroup>
             <TargetPathWithTargetPlatformMoniker Include="$(TargetDir)SnmpSharpNet.Mib.dll" IncludeRuntimeDependency="false"/>
-            <TargetPathWithTargetPlatformMoniker Include="$(PKGParlot)\lib\netstandard2.0\Parlot.dll" IncludeRuntimeDependency="false"/>
         </ItemGroup>
     </Target>
 </Project>
