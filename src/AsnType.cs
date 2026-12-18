@@ -21,7 +21,7 @@ namespace SnmpSharpNet;
 /// <summary>
 ///     Base class for all ASN.1 value classes
 /// </summary>
-public abstract class AsnType : ICloneable
+public abstract class AsnType
 {
     /// <summary>Bool true/false value type</summary>
     public const byte BOOLEAN = 0x01;
@@ -186,5 +186,12 @@ public abstract class AsnType : ICloneable
         length = header.Length;
         offset += header.ByteLength;
         return header.AsnType;
+    }
+
+    // Value types that implement IFormattable support only the general format.
+    private protected static void ValidateFormat(ReadOnlySpan<char> format)
+    {
+        if (!format.IsEmpty && !format.SequenceEqual("G"))
+            throw new FormatException($"The format '{format.ToString()}' is not supported.");
     }
 }
